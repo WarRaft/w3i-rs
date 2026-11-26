@@ -42,6 +42,20 @@ pub(crate) fn full(version: u32) -> Info {
         i.supported_modes = 3;
         i.game_data_version = 1;
     }
+    if has.v32 {
+        i.camera_distance = [1650, 3000];
+    }
+    if has.v33 {
+        i.camera_min_distance = 1000;
+    }
+    if has.v39 {
+        i.loading_screen_source = 2;
+        i.fog_unknown1 = 1;
+        i.fog_linear = [200.5, 8000.0];
+        i.fog_max_opacity = 0.75;
+        i.fog_unknown2 = [3, 4];
+        i.water_look = [10, 90, 50, 0, 25, 100, 75, 0xFF_80_40_20, 60, 7];
+    }
     i.loading_text = "Welcome".into();
     i.players = vec![Player {
         number: 0,
@@ -55,6 +69,7 @@ pub(crate) fn full(version: u32) -> Info {
         ally_high: 0,
         enemy_low: if has.v31 { 4 } else { 0 },
         enemy_high: 0,
+        hud_skin: if has.v39 { 2 } else { 0 },
     }];
     i.forces = vec![Force { flags: 0x0B, players: 3, name: "Team, one".into() }];
     i.upgrades = vec![Upgrade { players: u32::MAX, id: Rawcode(*b"Rhme"), level: 1, availability: 2 }];
@@ -123,7 +138,7 @@ fn flags() {
     assert_eq!(rest, 0x40);
     assert_eq!(meaning(&RACES, 4), Some((4, "night elf", "WESTRING_RACE_NIGHTELF")));
     assert_eq!(meaning(&RACES, 9), None);
-    assert_eq!(describe(31), "1.32 and later");
+    assert_eq!((describe(31), describe(33), describe(39)), ("1.32", "1.33 to 1.36", "2.0 and later"));
 }
 
 /// Every map's info reads and writes back to the same bytes: `W3I_CORPUS`
@@ -150,6 +165,7 @@ fn corpus() {
             Err(e) => bad.push(format!("{}: {e}", path.display())),
         }
     }
+    eprintln!("{n} maps' war3map.w3i read");
     assert!(bad.is_empty(), "{} of {n}:\n{}", bad.len(), bad.join("\n"));
 }
 

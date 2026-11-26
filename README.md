@@ -15,11 +15,12 @@ custom maps and the maps in `maps/` (210 files).
 
 Little-endian. Strings end with a NUL. A field marked with a version is
 there from that version on; 18 is Reign of Chaos, 25 The Frozen Throne,
-28 1.31, 31 1.32 and later. No other versions are read.
+28 1.31, 31 1.32, 32 and 33 1.33 to 1.36, 39 Reforged 2.0. No other
+versions are read.
 
 | type | field |
 |---|---|
-| u32 | format version: 18, 25, 28, 31 |
+| u32 | format version: 18, 25, 28, 31, 32, 33, 39 |
 | u32 | saves: how many times the map was saved |
 | u32 | editor version |
 | u32 × 4 | (28) the game version that saved it: major, minor, patch, build |
@@ -30,6 +31,7 @@ there from that version on; 18 is Reign of Chaos, 25 The Frozen Throne,
 | u32 | flags (below) |
 | u8 | tileset letter (`L` Lordaeron Summer ...) |
 | i32 | loading screen number, -1 none |
+| u32 | (39) the loading screen's source |
 | string | (25) custom loading screen model |
 | string × 3 | loading screen text, title, subtitle |
 | i32 | game data set: 0 the standard one (maps store -1 too) |
@@ -37,12 +39,16 @@ there from that version on; 18 is Reign of Chaos, 25 The Frozen Throne,
 | string × 3 | prologue text, title, subtitle |
 | i32, f32 × 3, u8 × 4 | (25) fog: style, start z, end z, density, color RGBA |
 | rawcode | (25) global weather, 0 none |
+| u32, f32 × 3, u32 × 2 | (39) more fog: a number no one names, the linear fog's start and end, its most opacity, two numbers more |
 | string | (25) sound environment |
 | u8 | (25) custom light tileset letter, 0 the map's own |
 | u8 × 4 | (25) water tint RGBA |
 | u32 | (28) script language: 0 JASS, 1 Lua |
 | u32 × 2 | (31) supported modes (1 SD, 2 HD, 3 both), game data version |
-| u32 + players | number, type, race, fixed start (i32 each), name, start x, y (f32), ally low and high priorities (u32 masks); (31) enemy low and high priorities |
+| u32 × 2 | (32) the camera's default and largest distance |
+| u32 | (33) the camera's smallest distance |
+| u32 × 10 | (39) the water: least and most opacity, reflectivity, emissivity, edge softness, waves' vertex displacement, normal map strength, tint, environment map reflectivity, a number no one names |
+| u32 + players | number, type, race, (39) HUD skin, fixed start (i32 each), name, start x, y (f32), ally low and high priorities (u32 masks); (31) enemy low and high priorities |
 | u32 + forces | flags, players (u32 mask), name |
 | u32 + upgrades | players, id, level (from 0), availability (0 unavailable, 1 available, 2 researched) |
 | u32 + techs | players, id |
@@ -74,8 +80,10 @@ a map. Where a list's count would start, fewer than 4 bytes left mean the
 file stops there: `Info::cut` says after which list, and keeps those
 bytes, so the file writes back as it was.
 
-Versions 28 and 31 follow the format as other tools (HiveWE) read it;
-every map at hand is 18 or 25, so those two are checked by tests only.
+Versions 28 to 39 follow the format as other tools (HiveWE) read it;
+the maps at hand are 25 and 39 (two Reforged 2.0 maps, read and written
+back byte for byte, through the text form too), so 28 to 33 are checked
+by tests only.
 
 ## Library
 

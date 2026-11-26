@@ -22,8 +22,9 @@ use parser_rs::bin::{Reader, Writer};
 pub use parser_rs::{BinError, BinResult};
 
 /// The versions this crate reads and writes: Reign of Chaos, The Frozen
-/// Throne, 1.31, 1.32.
-pub const VERSIONS: [u32; 4] = [18, 25, 28, 31];
+/// Throne, 1.31, 1.32, 1.33 (32, 33: the camera's distances), 2.0
+/// (Reforged's, 39).
+pub const VERSIONS: [u32; 7] = [18, 25, 28, 31, 32, 33, 39];
 
 /// The game versions a format version is for, in words.
 pub fn describe(version: u32) -> &'static str {
@@ -31,7 +32,9 @@ pub fn describe(version: u32) -> &'static str {
         18 => "Reign of Chaos",
         25 => "The Frozen Throne",
         28 => "1.31",
-        31 => "1.32 and later",
+        31 => "1.32",
+        32 | 33 => "1.33 to 1.36",
+        39 => "2.0 and later",
         _ => "an unknown game",
     }
 }
@@ -47,6 +50,12 @@ pub struct Has {
     pub v28: bool,
     /// 1.32 (31): supported modes, game data version, enemy priorities.
     pub v31: bool,
+    /// 32: the camera's default and largest distance; 33: its smallest.
+    pub v32: bool,
+    pub v33: bool,
+    /// 2.0 (39): the loading screen's source, more of the fog, a
+    /// player's HUD skin, the water's look.
+    pub v39: bool,
 }
 
 impl Has {
@@ -55,6 +64,9 @@ impl Has {
             tft: version >= 25,
             v28: version >= 28,
             v31: version >= 31,
+            v32: version >= 32,
+            v33: version >= 33,
+            v39: version >= 39,
         }
     }
 }
@@ -92,6 +104,8 @@ pub struct Player {
     /// Since 1.32.
     pub enemy_low: u32,
     pub enemy_high: u32,
+    /// Since 2.0 (39): its HUD's skin.
+    pub hud_skin: u32,
 }
 
 /// One force (team).
@@ -241,6 +255,25 @@ pub struct Info {
     pub supported_modes: u32,
     /// Since 1.32.
     pub game_data_version: u32,
+    /// Since 2.0 (39): where the loading screen comes from (after the
+    /// loading screen's number).
+    pub loading_screen_source: u32,
+    /// Since 2.0 (39), after the weather: a number no one names, the
+    /// linear fog's start and end, its most opacity, two numbers more
+    /// (as HiveWE has them).
+    pub fog_unknown1: u32,
+    pub fog_linear: [f32; 2],
+    pub fog_max_opacity: f32,
+    pub fog_unknown2: [u32; 2],
+    /// Since 32: the camera's default and largest distance; since 33,
+    /// its smallest.
+    pub camera_distance: [u32; 2],
+    pub camera_min_distance: u32,
+    /// Since 2.0 (39): the water's least and most opacity,
+    /// reflectivity, emissivity, edge softness, waves' vertex
+    /// displacement, normal map strength, tint, environment map
+    /// reflectivity, and a number no one names.
+    pub water_look: [u32; 10],
     pub players: Vec<Player>,
     pub forces: Vec<Force>,
     pub upgrades: Vec<Upgrade>,
@@ -404,6 +437,9 @@ impl Info {
         w.u32(self.flags);
         w.u8(self.tileset);
         w.i32(self.loading_screen);
+        if has.v39 {
+            w.u32(self.loading_screen_source);
+        }
         if has.tft {
             w.cstr(&self.loading_screen_model)?;
         }
@@ -424,6 +460,12 @@ impl Info {
             w.f32(self.fog.density);
             w.bytes(&self.fog.color);
             w.rawcode(self.weather);
+            if has.v39 {
+                w.u32(self.fog_unknown1);
+                self.fog_linear.iter().for_each(|f| w.f32(*f));
+                w.f32(self.fog_max_opacity);
+                self.fog_unknown2.iter().for_each(|n| w.u32(*n));
+            }
             w.cstr(&self.sound_environment)?;
             w.u8(self.light_tileset);
             w.bytes(&self.water_color);
@@ -435,12 +477,24 @@ impl Info {
             w.u32(self.supported_modes);
             w.u32(self.game_data_version);
         }
+        if has.v32 {
+            self.camera_distance.iter().for_each(|n| w.u32(*n));
+        }
+        if has.v33 {
+            w.u32(self.camera_min_distance);
+        }
+        if has.v39 {
+            self.water_look.iter().for_each(|n| w.u32(*n));
+        }
 
         w.count(self.players.len())?;
         for p in &self.players {
             w.i32(p.number);
             w.i32(p.kind);
             w.i32(p.race);
+            if has.v39 {
+                w.u32(p.hud_skin);
+            }
             w.i32(p.fixed_start);
             w.cstr(&p.name)?;
             w.f32(p.start_x);
@@ -556,7 +610,7 @@ impl Info {
 fn unknown(version: u32) -> BinError {
     BinError::new(
         0,
-        format!("unknown w3i version {version} (18, 25, 28 and 31 are known)"),
+        format!("unknown w3i version {version} (18, 25, 28, 31, 32, 33 and 39 are known)"),
     )
 }
 
@@ -591,6 +645,9 @@ pub fn parse(bytes: &[u8]) -> BinResult<Info> {
     i.flags = r.u32()?;
     i.tileset = r.u8()?;
     i.loading_screen = r.i32()?;
+    if has.v39 {
+        i.loading_screen_source = r.u32()?;
+    }
     if has.tft {
         i.loading_screen_model = r.cstr()?;
     }
@@ -613,6 +670,12 @@ pub fn parse(bytes: &[u8]) -> BinResult<Info> {
             color: r.array()?,
         };
         i.weather = r.rawcode()?;
+        if has.v39 {
+            i.fog_unknown1 = r.u32()?;
+            i.fog_linear = [r.f32()?, r.f32()?];
+            i.fog_max_opacity = r.f32()?;
+            i.fog_unknown2 = [r.u32()?, r.u32()?];
+        }
         i.sound_environment = r.cstr()?;
         i.light_tileset = r.u8()?;
         i.water_color = r.array()?;
@@ -624,13 +687,27 @@ pub fn parse(bytes: &[u8]) -> BinResult<Info> {
         i.supported_modes = r.u32()?;
         i.game_data_version = r.u32()?;
     }
+    if has.v32 {
+        i.camera_distance = [r.u32()?, r.u32()?];
+    }
+    if has.v33 {
+        i.camera_min_distance = r.u32()?;
+    }
+    if has.v39 {
+        for n in &mut i.water_look {
+            *n = r.u32()?;
+        }
+    }
 
-    let player_size = if has.v31 { 41 } else { 33 };
+    let player_size = if has.v39 { 45 } else if has.v31 { 41 } else { 33 };
     i.players = r.list(player_size, |r| {
+        let (number, kind, race) = (r.i32()?, r.i32()?, r.i32()?);
+        let hud_skin = if has.v39 { r.u32()? } else { 0 };
         let mut p = Player {
-            number: r.i32()?,
-            kind: r.i32()?,
-            race: r.i32()?,
+            number,
+            kind,
+            race,
+            hud_skin,
             fixed_start: r.i32()?,
             name: r.cstr()?,
             start_x: r.f32()?,

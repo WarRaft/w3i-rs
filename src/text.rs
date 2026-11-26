@@ -127,6 +127,9 @@ pub fn to_text(i: &Info) -> String {
     o.line("flags", hex(i.flags));
     o.line("tileset", letter(i.tileset));
     o.line("loading_screen", i.loading_screen);
+    if has.v39 {
+        o.line("loading_screen_source", i.loading_screen_source);
+    }
     if has.tft {
         o.str("loading_screen_model", &i.loading_screen_model);
     }
@@ -147,6 +150,12 @@ pub fn to_text(i: &Info) -> String {
         o.line("fog_density", real(i.fog.density));
         o.line("fog_color", ints(&i.fog.color));
         o.line("weather", code(i.weather));
+        if has.v39 {
+            o.line("fog_unknown1", i.fog_unknown1);
+            o.line("fog_linear", reals(&i.fog_linear));
+            o.line("fog_max_opacity", real(i.fog_max_opacity));
+            o.line("fog_unknown2", ints(&i.fog_unknown2));
+        }
         o.str("sound_environment", &i.sound_environment);
         o.line("light_tileset", letter(i.light_tileset));
         o.line("water_color", ints(&i.water_color));
@@ -158,6 +167,15 @@ pub fn to_text(i: &Info) -> String {
         o.line("supported_modes", i.supported_modes);
         o.line("game_data_version", i.game_data_version);
     }
+    if has.v32 {
+        o.line("camera_distance", ints(&i.camera_distance));
+    }
+    if has.v33 {
+        o.line("camera_min_distance", i.camera_min_distance);
+    }
+    if has.v39 {
+        o.line("water_look", ints(&i.water_look));
+    }
     if let Some(cut) = &i.cut {
         o.line("cut", cut.after.name());
         o.line("cut_bytes", ints(&cut.bytes));
@@ -168,6 +186,9 @@ pub fn to_text(i: &Info) -> String {
         o.line("number", p.number);
         o.line("type", p.kind);
         o.line("race", p.race);
+        if has.v39 {
+            o.line("hud_skin", p.hud_skin);
+        }
         o.line("fixed_start", p.fixed_start);
         o.str("name", &p.name);
         o.line("start_x", real(p.start_x));
@@ -316,6 +337,9 @@ pub fn from_bni(doc: &Document) -> Parsed {
                 f.int("number", &mut p.number, &mut e);
                 f.int("type", &mut p.kind, &mut e);
                 f.int("race", &mut p.race, &mut e);
+                if f.since(has.v39, "hud_skin", 39, version, &mut e) {
+                    f.mask("hud_skin", &mut p.hud_skin, &mut e);
+                }
                 f.int("fixed_start", &mut p.fixed_start, &mut e);
                 f.string("name", &mut p.name, &mut e);
                 f.real("start_x", &mut p.start_x, &mut e);
@@ -407,7 +431,7 @@ fn header(section: &Section, e: &mut Errors) -> Info {
             Some(v) if VERSIONS.contains(&v) => version = v,
             _ => e.at(
                 item_span(item),
-                "the version is 18 (Reign of Chaos), 25 (The Frozen Throne), 28 (1.31) or 31 (1.32 and later)",
+                "the version is 18 (Reign of Chaos), 25 (The Frozen Throne), 28 (1.31), 31 (1.32), 32 or 33 (1.33 to 1.36) or 39 (2.0 and later)",
             ),
         }
     }
@@ -429,6 +453,9 @@ fn header(section: &Section, e: &mut Errors) -> Info {
     f.mask("flags", &mut i.flags, e);
     f.one_of("tileset", &mut i.tileset, e, byte_letter);
     f.int("loading_screen", &mut i.loading_screen, e);
+    if f.since(has.v39, "loading_screen_source", 39, version, e) {
+        f.mask("loading_screen_source", &mut i.loading_screen_source, e);
+    }
     if f.since(has.tft, "loading_screen_model", 25, version, e) {
         f.string("loading_screen_model", &mut i.loading_screen_model, e);
     }
@@ -468,8 +495,29 @@ fn header(section: &Section, e: &mut Errors) -> Info {
             _ => f.array(key, &mut i.water_color, e, byte),
         }
     }
+    if f.since(has.v39, "fog_unknown1", 39, version, e) {
+        f.mask("fog_unknown1", &mut i.fog_unknown1, e);
+    }
+    if f.since(has.v39, "fog_linear", 39, version, e) {
+        f.array("fog_linear", &mut i.fog_linear, e, float);
+    }
+    if f.since(has.v39, "fog_max_opacity", 39, version, e) {
+        f.real("fog_max_opacity", &mut i.fog_max_opacity, e);
+    }
+    if f.since(has.v39, "fog_unknown2", 39, version, e) {
+        f.array("fog_unknown2", &mut i.fog_unknown2, e, mask);
+    }
     if f.since(has.v28, "script", 28, version, e) {
         f.mask("script", &mut i.script, e);
+    }
+    if f.since(has.v32, "camera_distance", 32, version, e) {
+        f.array("camera_distance", &mut i.camera_distance, e, mask);
+    }
+    if f.since(has.v33, "camera_min_distance", 33, version, e) {
+        f.mask("camera_min_distance", &mut i.camera_min_distance, e);
+    }
+    if f.since(has.v39, "water_look", 39, version, e) {
+        f.array("water_look", &mut i.water_look, e, mask);
     }
     for (key, out) in [
         ("supported_modes", &mut i.supported_modes),
